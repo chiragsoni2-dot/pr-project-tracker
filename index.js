@@ -2,6 +2,7 @@ const KEY = linkCode("prt_edit");
 let S, filter = null, editing = null, pickId = null, busy = false;
 const live = () => S.projects.filter(p => !p.removed_at);
 const MSG = { offline: "No connection. Check the internet and try again.", missing_contact: "Please check the contact details.",
+  bad_pin: "The PIN must be 6 digits.",
   missing_project: "Please add the project name and event date.", not_connected: "Add the mobile number, phone number ID and access token first, then save." };
 const say = e => MSG[e.message] || "That didn't save. Please try again.";
 
@@ -188,7 +189,7 @@ function drawSettings() {
   const s = S.settings;
   ["owner_name", "owner_mobile", "remind_at", "wa_phone_id", "wa_template", "wa_lang"].forEach(k => G[k].value = s[k] || "");
   G.wa_token.value = ""; G.wa_token.placeholder = s.connected ? "Saved" : "";
-  $("#waState").textContent = !s.connected ? "Automatic sending is off until WhatsApp Business is connected below." : !s.owner_mobile ? "Add the WhatsApp number to start." : `On. Goes out every day at ${s.remind_at}.` + (s.last_result ? " Last message: " + s.last_result : "");
+  $("#waState").textContent = !s.connected ? "Automatic sending is off until WhatsApp Business is connected below." : !s.owner_mobile ? "Connected. Add the WhatsApp number to start." + (s.last_result ? " Last result: " + s.last_result : "") : `On. Goes out every day at ${s.remind_at}.` + (s.last_result ? " Last result: " + s.last_result : "");
   $("#preview").textContent = S.reminder; $("#setErr").textContent = "";
   $("#waSend").href = "https://wa.me/" + (s.owner_mobile || "").replace(/\D/g, "") + "?text=" + encodeURIComponent(S.reminder);
 }
@@ -199,6 +200,7 @@ G.addEventListener("submit", async e => {
   const p = Object.fromEntries(new FormData(G)); p.owner_mobile = m && mobile(m);
   if (await act("settings", p, "Reminder settings saved")) drawSettings();
 });
+$("#waReg").onclick = async () => { if (await act("register", { pin: $("#waPin").value }, "Registration requested. Check the result here in 10 minutes.")) { $("#waPin").value = ""; drawSettings(); } };
 $("#waTest").onclick = async () => { if (await act("test_reminder", {}, "Test message requested. Check the result here in 10 minutes.")) drawSettings(); };
 
 /* start, then keep in step with the database */

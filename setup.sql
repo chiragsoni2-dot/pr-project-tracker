@@ -162,6 +162,21 @@ begin
   end if;
 end $$;
 
+-- One-time step Meta requires before a number can send: registers it with a 6 digit PIN. The PIN is not stored.
+create or replace function app.register_number(pin text) returns boolean
+language plpgsql set search_path = '' as $$
+declare s app.settings; rid bigint;
+begin
+  select * into s from app.settings where id = 1;
+  if s.wa_token is null or s.wa_phone_id is null then return false; end if;
+  select net.http_post(
+    url := 'https://graph.facebook.com/v23.0/' || s.wa_phone_id || '/register',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'Authorization', 'Bearer ' || s.wa_token),
+    body := jsonb_build_object('messaging_product', 'whatsapp', 'pin', pin)) into rid;
+  update app.settings set last_request_id = rid, last_result = 'Registering' where id = 1;
+  return true;
+end $$;
+
 create or replace function app.state(role text) returns jsonb
 language sql stable set search_path = '' as $$
   select jsonb_build_object(
@@ -244,6 +259,10 @@ begin
 
   elsif action = 'test_reminder' then
     if not app.send_reminder() then raise exception 'not_connected'; end if;
+
+  elsif action = 'register' then
+    if coalesce(p ->> 'pin', '') !~ '^[0-9]{6}$' then raise exception 'bad_pin'; end if;
+    if not app.register_number(p ->> 'pin') then raise exception 'not_connected'; end if;
 
   elsif action <> 'load' then
     raise exception 'unknown_action';

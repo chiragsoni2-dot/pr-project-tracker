@@ -85,6 +85,11 @@
       <label class="f">Template name<input name="wa_template" autocomplete="off"></label>
       <label class="f">Template language<input name="wa_lang" autocomplete="off"></label>
     </div>
+    <div class="grid" style="margin-top:14px;align-items:end">
+      <label class="f">6 digit PIN, first time only<input id="waPin" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></label>
+      <button type="button" class="btn" id="waReg">Register number</button>
+    </div>
+    <p class="note">Save the details above first. Choose any PIN and keep it safe, Meta asks for it if the number is ever moved.</p>
     <button type="button" class="btn sm" id="waTest" style="margin-top:12px">Send a test message</button>
   </details>
   <p class="err" id="setErr" role="alert"></p>
