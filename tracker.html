@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Full tracker · Pernod Ricard · HIVEDX</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta property="og:title" content="Full tracker · Pernod Ricard · HIVEDX">
+<meta property="og:description" content="Every project, date and remark in one sheet.">
+<meta property="og:image" content="https://chiragsoni2-dot.github.io/pr-project-tracker/og.jpg">
+<meta name="theme-color" content="#0e0a03">
+<link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app" hidden>
+<div class="hero slim"><div class="wrap" style="max-width:none"><header class="top"><div><h1 id="title"></h1><p class="sub" id="upd"></p></div>
+    <a class="btn" id="back" href="./" hidden>Dashboard</a><button class="btn main" id="xl">Download Excel</button></header></div></div>
+<div class="wrap" style="max-width:none">
+  <div class="bar"><input type="search" id="q" placeholder="Search project, contact, remark" aria-label="Search"><select id="st" aria-label="Status"></select>
+    <label class="ck"><input type="checkbox" id="gone">Show removed</label><span class="n" id="n"></span></div>
+  <div class="tw"><table><thead><tr id="head"></tr></thead><tbody id="body"></tbody></table></div>
+  <footer></footer>
+</div></div>
+<script src="common.js"></script><script src="tracker.js"></script>
+</body></html>

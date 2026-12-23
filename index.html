@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pernod Ricard projects · HIVEDX</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Pitches, live projects, POs and deadlines in one place.">
+<meta property="og:title" content="Pernod Ricard projects · HIVEDX">
+<meta property="og:description" content="Pitches, live projects, POs and deadlines in one place.">
+<meta property="og:image" content="https://chiragsoni2-dot.github.io/pr-project-tracker/og.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:url" content="https://chiragsoni2-dot.github.io/pr-project-tracker/">
+<meta name="theme-color" content="#0e0a03">
+<link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">
+<link rel="preload" href="bodoni-moda.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app" hidden>
+<div class="hero"><div class="wrap"><header class="top">
+    <div><h1 id="client"></h1><p class="sub" id="date"></p></div>
+    <button class="btn" id="openSettings">Reminders</button>
+    <a class="btn" id="full" href="tracker.html">Full tracker</a>
+    <button class="btn main" id="add">Add project</button>
+  </header></div></div>
+<div class="wrap">
+  <section class="dash" aria-label="Dashboard"><div class="tiles" id="tiles"></div><div class="next" id="next"></div><div class="strip" id="strip"></div></section>
+  <div class="alert" id="alert" hidden><span></span><button class="btn red sm">Update now</button></div>
+  <div class="listhead"><h2 id="listTitle"></h2><button class="link" id="showAll" hidden>Show all projects</button><button class="link" id="showGone" hidden></button></div>
+  <main id="list"></main>
+  <footer id="foot"></footer>
+</div></div>
+
+<dialog id="form" aria-labelledby="formTitle"><form novalidate>
+  <div class="dl">
+    <h2 id="formTitle"></h2>
+    <h3>Client</h3>
+    <input id="fClient" readonly aria-label="Client" style="background:var(--soft)">
+    <h3>Contact person</h3>
+    <div class="picks" id="picks"></div>
+    <div id="chosen"></div>
+    <div class="grid" id="contactFields" style="margin-top:12px">
+      <label class="f">Full name<input name="full_name" placeholder="First name and last name" autocomplete="off"></label>
+      <label class="f">Designation<input name="designation" autocomplete="off"></label>
+      <label class="f">Mobile number<input name="mobile" type="tel" inputmode="tel" placeholder="10 digits" autocomplete="off"></label>
+      <label class="f">Email ID<input name="email" type="email" autocomplete="off"></label>
+    </div>
+    <h3>Project</h3>
+    <label class="f">Project name<input name="name" maxlength="200" autocomplete="off"></label>
+    <div class="grid three" style="margin-top:14px">
+      <label class="f">Event date<input name="event_date" type="date"></label>
+      <div><label class="f">Design submission<input name="design_date" type="date"></label><label class="ck"><input type="checkbox" name="no_design">Not required</label></div>
+      <div><label class="f">Cost submission<input name="cost_date" type="date"></label><label class="ck"><input type="checkbox" name="no_cost">Not required</label></div>
+    </div>
+    <label class="f" id="fStatusWrap" style="margin-top:14px">Status<select name="status"></select></label>
+    <label class="f" style="margin-top:14px">Remarks (optional)<textarea name="remarks" maxlength="4000"></textarea></label>
+    <p class="err" id="formErr" role="alert"></p>
+  </div>
+  <div class="foot"><button type="button" class="btn" data-close>Cancel</button><button class="btn main" id="formSave"></button></div>
+</form></dialog>
+
+<dialog id="ask" aria-labelledby="askTitle"><div class="dl"><h2 id="askTitle">Has this gone to the client?</h2><p class="note">These deadlines have been reached.</p><div id="asks"></div></div>
+  <div class="foot"><button type="button" class="btn" data-close>Later</button></div></dialog>
+
+<dialog id="confirm"><div class="dl"><h2>Remove this project?</h2><p class="note" id="confirmText"></p></div>
+  <div class="foot"><button type="button" class="btn" data-close>Keep it</button><button type="button" class="btn red" id="confirmYes">Remove project</button></div></dialog>
+
+<dialog id="settings"><form novalidate><div class="dl">
+  <h2>Daily WhatsApp reminder</h2><p class="note" id="waState"></p>
+  <div class="grid three" style="margin-top:18px">
+    <label class="f">Send to<input name="owner_name" autocomplete="off"></label>
+    <label class="f">WhatsApp number<input name="owner_mobile" type="tel" placeholder="+91" autocomplete="off"></label>
+    <label class="f">Every day at (IST)<input name="remind_at" type="time"></label>
+  </div>
+  <h3>Today's message</h3><pre id="preview"></pre>
+  <a class="btn sm" id="waSend" target="_blank" rel="noopener" style="margin-top:12px">Send it now from my WhatsApp</a>
+  <details id="waDetails"><summary>WhatsApp Business connection</summary>
+    <p class="note">From the company's Meta developer account. The access token is stored in the database and never shown again.</p>
+    <div class="grid" style="margin-top:12px">
+      <label class="f">Phone number ID<input name="wa_phone_id" inputmode="numeric" autocomplete="off"></label>
+      <label class="f">Access token<input name="wa_token" type="password" autocomplete="new-password"></label>
+      <label class="f">Template name<input name="wa_template" autocomplete="off"></label>
+      <label class="f">Template language<input name="wa_lang" autocomplete="off"></label>
+    </div>
+    <button type="button" class="btn sm" id="waTest" style="margin-top:12px">Send a test message</button>
+  </details>
+  <p class="err" id="setErr" role="alert"></p>
+</div><div class="foot"><button type="button" class="btn" data-close>Close</button><button class="btn main">Save</button></div></form></dialog>
+
+<div id="toast" role="status" hidden><span></span><button hidden>Undo</button></div>
+<script src="common.js"></script><script src="index.js"></script>
+</body></html>
