@@ -8,9 +8,10 @@ const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => 
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
 
 // The code is read from the link once and remembered on this device
+const codeIn = t => { try { t = decodeURIComponent(t); } catch {} return (t.match(/[0-9a-f]{32}/i) || [])[0]?.toLowerCase(); };
 function linkCode(slot) {
-  const m = location.hash.match(/k=([\w-]+)/);
-  try { if (m) localStorage.setItem(slot, m[1]); return m ? m[1] : localStorage.getItem(slot); } catch { return m && m[1]; }
+  const m = codeIn(location.hash);
+  try { if (m) localStorage.setItem(slot, m); return m || localStorage.getItem(slot); } catch { return m; }
 }
 async function api(k, action = "load", p = {}) {
   let r, j;
@@ -43,4 +44,13 @@ function sub(p, item, today) {
 function gate(title, text) {
   document.body.innerHTML = `<div class="gate"><h1>${esc(title)}</h1><p>${esc(text)}</p></div>`;
 }
-const BAD_LINK = ["Open the link you were sent", "This tracker opens from its full private link. Please use the one shared with you on WhatsApp or email."];
+// Shown when the link arrived without its code: paste the full link here instead
+function askLink() {
+  document.body.innerHTML = `<div class="gate"><h1>Paste your full link</h1><p>The link you opened is missing its private code. Copy the whole link from the message you were sent and paste it here. No sign-in is needed.</p>
+    <form><input aria-label="Full link" placeholder="https://" autocomplete="off" autocapitalize="off" spellcheck="false"><p class="err" role="alert"></p><button class="btn main">Open tracker</button></form></div>`;
+  $("form").onsubmit = e => {
+    e.preventDefault(); const c = codeIn($("input").value);
+    if (!c) return $(".err").textContent = "That link is still missing its code. It should end with #k= and a long code.";
+    history.replaceState(null, "", "#k=" + c); location.reload();
+  };
+}

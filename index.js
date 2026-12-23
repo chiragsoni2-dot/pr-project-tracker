@@ -215,7 +215,7 @@ $("#waTest").onclick = async () => { if (await act("test_reminder", { mobile: $(
 async function load() {
   try { S = await api(KEY); }
   catch (e) {
-    if (e.message === "bad_key") return gate(...BAD_LINK);
+    if (e.message === "bad_key") return askLink();
     if (!S) { gate("Can't reach the tracker", "Check the internet connection. This page will try again shortly."); setTimeout(() => location.reload(), 15000); }
     return;
   }
@@ -225,4 +225,4 @@ async function load() {
 const typing = () => document.activeElement?.matches("textarea,select,input") || $("dialog[open]") || $(".menu:not([hidden])");
 const refresh = () => { if (S && !busy && !document.hidden && !typing()) load(); };
 setInterval(refresh, 30000); document.addEventListener("visibilitychange", refresh);
-KEY ? load() : gate(...BAD_LINK);
+KEY ? load() : askLink();
