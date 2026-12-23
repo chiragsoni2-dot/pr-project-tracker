@@ -185,11 +185,17 @@ F.addEventListener("submit", async e => {
 
 /* reminders */
 const G = $("#settings form");
+const ccRow = (x = {}) => `<div class="cc"><input aria-label="Name" placeholder="Name" value="${esc(x.name)}"><input aria-label="WhatsApp number" type="tel" placeholder="+91" value="${esc(x.mobile)}"><button type="button" class="link">Remove</button></div>`;
+$("#ccAdd").onclick = () => { $("#ccs").insertAdjacentHTML("beforeend", ccRow()); $("#ccs .cc:last-child input").focus(); $("#ccAdd").hidden = $$(".cc").length >= 4; };
+$("#ccs").addEventListener("click", e => { if (e.target.matches("button")) { e.target.parentNode.remove(); $("#ccAdd").hidden = false; } });
 function drawSettings() {
   const s = S.settings;
-  ["owner_name", "owner_mobile", "remind_at", "wa_phone_id", "wa_template", "wa_lang"].forEach(k => G[k].value = s[k] || "");
+  ["owner_name", "owner_mobile", "remind_at", "wa_phone_id", "wa_template", "wa_cc_template", "wa_lang"].forEach(k => G[k].value = s[k] || "");
+  $("#ccs").innerHTML = s.cc.map(x => ccRow(x)).join(""); $("#ccAdd").hidden = s.cc.length >= 4;
+  $("#testTo").innerHTML = [{ name: s.owner_name, mobile: s.owner_mobile }, ...s.cc].filter(x => x.mobile).map(x => `<option value="${esc(x.mobile)}">${esc(x.name)}</option>`).join("");
+  $("#sends").innerHTML = s.sends.length ? "<h3>Last messages</h3>" + s.sends.map(x => `<p class="note">${esc(x.name)}, ${new Date(x.at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}: ${esc(x.result)}</p>`).join("") : "";
   G.wa_token.value = ""; G.wa_token.placeholder = s.connected ? "Saved" : "";
-  $("#waState").textContent = !s.connected ? "Automatic sending is off until WhatsApp Business is connected below." : !s.owner_mobile ? "Connected. Add the WhatsApp number to start." + (s.last_result ? " Last result: " + s.last_result : "") : `On. Goes out every day at ${s.remind_at}.` + (s.last_result ? " Last result: " + s.last_result : "");
+  $("#waState").textContent = !s.connected ? "Automatic sending is off until WhatsApp Business is connected below." : !s.owner_mobile ? "Connected. Add the WhatsApp number to start." + (s.last_result ? " " + s.last_result + "." : "") : `On. Goes out every day at ${s.remind_at}.` + (s.last_result ? " " + s.last_result + "." : "");
   $("#preview").textContent = S.reminder; $("#setErr").textContent = "";
   $("#waSend").href = "https://wa.me/" + (s.owner_mobile || "").replace(/\D/g, "") + "?text=" + encodeURIComponent(S.reminder);
 }
@@ -198,10 +204,12 @@ G.addEventListener("submit", async e => {
   e.preventDefault(); const m = G.owner_mobile.value.trim();
   if (m && !mobile(m)) return $("#setErr").textContent = "Enter a 10 digit WhatsApp number.";
   const p = Object.fromEntries(new FormData(G)); p.owner_mobile = m && mobile(m);
+  p.cc = $$(".cc").map(r => { const [n, t] = $$("input", r).map(i => i.value.trim()); return { name: n, mobile: t && mobile(t) }; }).filter(x => x.name || x.mobile);
+  if (p.cc.some(x => !x.name || !x.mobile)) return $("#setErr").textContent = "Each person needs a name and a 10 digit number.";
   if (await act("settings", p, "Reminder settings saved")) drawSettings();
 });
 $("#waReg").onclick = async () => { if (await act("register", { pin: $("#waPin").value }, "Registration requested. Check the result here in 10 minutes.")) { $("#waPin").value = ""; drawSettings(); } };
-$("#waTest").onclick = async () => { if (await act("test_reminder", {}, "Test message requested. Check the result here in 10 minutes.")) drawSettings(); };
+$("#waTest").onclick = async () => { if (await act("test_reminder", { mobile: $("#testTo").value }, "Test message requested. Check the result here in 10 minutes.")) drawSettings(); };
 
 /* start, then keep in step with the database */
 async function load() {

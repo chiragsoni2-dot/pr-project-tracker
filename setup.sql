@@ -25,6 +25,15 @@ create table if not exists app.settings (
   last_request_id bigint,
   last_result text
 );
+-- People who get a copy of the owner's reminder: [{"name": "...", "mobile": "+91 ..."}]
+alter table app.settings add column if not exists cc jsonb not null default '[]';
+alter table app.settings add column if not exists wa_cc_template text not null default 'project_tracker_copy';
+-- One row per message, so each person's delivery request can be checked
+create table if not exists app.sends (
+  id bigint generated always as identity primary key,
+  name text not null, mobile text not null, request_id bigint, result text not null default 'Sending',
+  sent_at timestamptz not null default now()
+);
 insert into app.settings (id) values (1) on conflict do nothing;
 
 create table if not exists app.contacts (
@@ -60,6 +69,7 @@ create table if not exists app.projects (
 alter table app.settings enable row level security;
 alter table app.contacts enable row level security;
 alter table app.projects enable row level security;
+alter table app.sends enable row level security;
 
 create or replace function app.today() returns date language sql stable set search_path = ''
 as $$ select (now() at time zone 'Asia/Kolkata')::date $$;
@@ -120,43 +130,57 @@ language sql stable set search_path = '' as $$
   from app.settings s
 $$;
 
--- Sends through the official WhatsApp Business (Cloud) API. Returns false if it isn't connected yet.
-create or replace function app.send_reminder() returns boolean
+-- Sends through the official WhatsApp Business (Cloud) API. The owner gets the reminder, everyone on cc
+-- gets a copy with a view-only link. Pass a mobile number to send to that person alone.
+-- Returns false if WhatsApp isn't connected yet.
+drop function if exists app.send_reminder();
+create or replace function app.send_reminder(only_to text default null) returns boolean
 language plpgsql set search_path = '' as $$
-declare s app.settings; rid bigint;
+declare s app.settings; r record; rid bigint; vals text[]; day text := to_char(app.today(), 'Dy, FMDD Mon');
 begin
   select * into s from app.settings where id = 1;
   if s.wa_token is null or s.wa_phone_id is null or s.owner_mobile is null then return false; end if;
-  select net.http_post(
-    url := 'https://graph.facebook.com/v23.0/' || s.wa_phone_id || '/messages',
-    headers := jsonb_build_object('Content-Type', 'application/json', 'Authorization', 'Bearer ' || s.wa_token),
-    body := jsonb_build_object(
-      'messaging_product', 'whatsapp', 'to', regexp_replace(s.owner_mobile, '\D', '', 'g'), 'type', 'template',
-      'template', jsonb_build_object('name', s.wa_template, 'language', jsonb_build_object('code', s.wa_lang),
-        'components', jsonb_build_array(jsonb_build_object('type', 'body', 'parameters', jsonb_build_array(
-          jsonb_build_object('type', 'text', 'text', s.owner_name),
-          jsonb_build_object('type', 'text', 'text', to_char(app.today(), 'Dy, FMDD Mon')),
-          jsonb_build_object('type', 'text', 'text', app.reminder_body(true)),
-          jsonb_build_object('type', 'text', 'text', s.site_url || '#k=' || s.edit_key))))))
-  ) into rid;
-  update app.settings set last_request_id = rid, last_result = 'Sending' where id = 1;
+  for r in
+    select s.owner_name as name, s.owner_mobile as mobile, true as is_owner
+    union all select c ->> 'name', c ->> 'mobile', false from jsonb_array_elements(s.cc) c
+  loop
+    continue when only_to is not null and regexp_replace(only_to, '\D', '', 'g') <> regexp_replace(r.mobile, '\D', '', 'g');
+    vals := case when r.is_owner then array[r.name, day, app.reminder_body(true), s.site_url || '#k=' || s.edit_key]
+                 else array[r.name, s.owner_name, day, app.reminder_body(true), s.site_url || 'tracker.html#k=' || s.view_key] end;
+    select net.http_post(
+      url := 'https://graph.facebook.com/v23.0/' || s.wa_phone_id || '/messages',
+      headers := jsonb_build_object('Content-Type', 'application/json', 'Authorization', 'Bearer ' || s.wa_token),
+      body := jsonb_build_object(
+        'messaging_product', 'whatsapp', 'to', regexp_replace(r.mobile, '\D', '', 'g'), 'type', 'template',
+        'template', jsonb_build_object('name', case when r.is_owner then s.wa_template else s.wa_cc_template end,
+          'language', jsonb_build_object('code', s.wa_lang),
+          'components', jsonb_build_array(jsonb_build_object('type', 'body', 'parameters',
+            (select jsonb_agg(jsonb_build_object('type', 'text', 'text', v) order by n) from unnest(vals) with ordinality u(v, n))))))
+    ) into rid;
+    insert into app.sends (name, mobile, request_id) values (r.name, r.mobile, rid);
+  end loop;
   return true;
 end $$;
 
--- Runs every 10 minutes: records how the last send went, then sends once a day at the chosen time.
+-- Runs every 10 minutes: records how earlier sends went, then sends once a day at the chosen time.
 create or replace function app.tick() returns void
 language plpgsql set search_path = '' as $$
 declare s app.settings; r record; n timestamp := now() at time zone 'Asia/Kolkata';
 begin
   select * into s from app.settings where id = 1;
-  if s.last_request_id is not null then
+  if s.last_request_id is not null then  -- number registration
     select status_code, content::text as content, error_msg into r from net._http_response where id = s.last_request_id;
     if found then
       update app.settings set last_request_id = null, last_result =
-        case when r.status_code between 200 and 299 then 'Accepted by WhatsApp, ' || to_char(n, 'FMDD Mon HH24:MI')
-             else 'Failed: ' || left(coalesce(r.error_msg, r.content, 'no reply'), 300) end where id = 1;
+        case when r.status_code between 200 and 299 then 'Number registered, ' || to_char(n, 'FMDD Mon HH24:MI')
+             else 'Registration failed: ' || left(coalesce(r.error_msg, r.content, 'no reply'), 300) end where id = 1;
     end if;
   end if;
+  update app.sends d set request_id = null, result =
+      case when h.status_code between 200 and 299 then 'Accepted by WhatsApp'
+           else 'Failed: ' || left(coalesce(h.error_msg, h.content::text, 'no reply'), 300) end
+    from net._http_response h where h.id = d.request_id;
+  delete from app.sends where sent_at < now() - interval '30 days';
   if s.last_sent_on is distinct from n::date and n::time >= s.remind_at then
     if app.send_reminder() then update app.settings set last_sent_on = n::date where id = 1; end if;
   end if;
@@ -187,7 +211,10 @@ language sql stable set search_path = '' as $$
     'contacts', case when role = 'edit' then coalesce((select jsonb_agg(to_jsonb(c) order by c.last_used_at desc) from app.contacts c), '[]'::jsonb) end,
     'settings', case when role = 'edit' then jsonb_build_object('owner_name', s.owner_name, 'owner_mobile', s.owner_mobile,
         'remind_at', to_char(s.remind_at, 'HH24:MI'), 'connected', s.wa_token is not null and s.wa_phone_id is not null,
-        'wa_phone_id', s.wa_phone_id, 'wa_template', s.wa_template, 'wa_lang', s.wa_lang, 'last_result', s.last_result) end,
+        'wa_phone_id', s.wa_phone_id, 'wa_template', s.wa_template, 'wa_lang', s.wa_lang, 'last_result', s.last_result,
+        'cc', s.cc, 'wa_cc_template', s.wa_cc_template,
+        'sends', coalesce((select jsonb_agg(jsonb_build_object('name', q.name, 'result', q.result, 'at', q.sent_at) order by q.id desc)
+          from (select * from app.sends order by id desc limit 5) q), '[]'::jsonb)) end,
     'reminder', case when role = 'edit' then app.reminder_text() end)
   from app.settings s where s.id = 1
 $$;
@@ -247,6 +274,9 @@ begin
     update app.projects set removed_at = null, updated_at = now() where id = pid;
 
   elsif action = 'settings' then
+    if p ? 'cc' and (jsonb_typeof(p -> 'cc') <> 'array' or jsonb_array_length(p -> 'cc') > 4 or exists (
+        select 1 from jsonb_array_elements(p -> 'cc') e where coalesce(trim(e ->> 'name'), '') = ''
+          or length(regexp_replace(coalesce(e ->> 'mobile', ''), '\D', '', 'g')) < 10)) then raise exception 'bad_cc'; end if;
     update app.settings set
       owner_name = coalesce(nullif(trim(p ->> 'owner_name'), ''), owner_name),
       owner_mobile = nullif(trim(p ->> 'owner_mobile'), ''),
@@ -254,11 +284,13 @@ begin
       wa_token = coalesce(nullif(trim(p ->> 'wa_token'), ''), wa_token),
       wa_phone_id = nullif(regexp_replace(coalesce(p ->> 'wa_phone_id', ''), '\D', '', 'g'), ''),
       wa_template = coalesce(nullif(trim(p ->> 'wa_template'), ''), wa_template),
-      wa_lang = coalesce(nullif(trim(p ->> 'wa_lang'), ''), wa_lang)
+      wa_lang = coalesce(nullif(trim(p ->> 'wa_lang'), ''), wa_lang),
+      wa_cc_template = coalesce(nullif(trim(p ->> 'wa_cc_template'), ''), wa_cc_template),
+      cc = coalesce(p -> 'cc', cc)
     where id = 1;
 
   elsif action = 'test_reminder' then
-    if not app.send_reminder() then raise exception 'not_connected'; end if;
+    if not app.send_reminder(nullif(p ->> 'mobile', '')) then raise exception 'not_connected'; end if;
 
   elsif action = 'register' then
     if coalesce(p ->> 'pin', '') !~ '^[0-9]{6}$' then raise exception 'bad_pin'; end if;

@@ -155,3 +155,4 @@ tr.gone td{color:#99917f}
 .nx b,.day b,.proj h3{font-variation-settings:"opsz" 11}
 .hero .btn:not(.main){background:#0e0a03cc}
 .dash{box-shadow:0 14px 40px #0e0a0326}
+.cc{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:center;margin-bottom:10px}

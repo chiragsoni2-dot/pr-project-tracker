@@ -75,6 +75,10 @@
     <label class="f">WhatsApp number<input name="owner_mobile" type="tel" placeholder="+91" autocomplete="off"></label>
     <label class="f">Every day at (IST)<input name="remind_at" type="time"></label>
   </div>
+  <h3>Send a copy to</h3>
+  <p class="note" style="margin:-6px 0 10px">They get the same reminder, marked as sent to the person above, with a view-only link.</p>
+  <div id="ccs"></div>
+  <button type="button" class="btn sm" id="ccAdd">Add person</button>
   <h3>Today's message</h3><pre id="preview"></pre>
   <a class="btn sm" id="waSend" target="_blank" rel="noopener" style="margin-top:12px">Send it now from my WhatsApp</a>
   <details id="waDetails"><summary>WhatsApp Business connection</summary>
@@ -83,6 +87,7 @@
       <label class="f">Phone number ID<input name="wa_phone_id" inputmode="numeric" autocomplete="off"></label>
       <label class="f">Access token<input name="wa_token" type="password" autocomplete="new-password"></label>
       <label class="f">Template name<input name="wa_template" autocomplete="off"></label>
+      <label class="f">Copy template name<input name="wa_cc_template" autocomplete="off"></label>
       <label class="f">Template language<input name="wa_lang" autocomplete="off"></label>
     </div>
     <div class="grid" style="margin-top:14px;align-items:end">
@@ -90,7 +95,9 @@
       <button type="button" class="btn" id="waReg">Register number</button>
     </div>
     <p class="note">Save the details above first. Choose any PIN and keep it safe, Meta asks for it if the number is ever moved.</p>
-    <button type="button" class="btn sm" id="waTest" style="margin-top:12px">Send a test message</button>
+    <div class="grid" style="margin-top:14px;align-items:end"><label class="f">Test message to<select id="testTo"></select></label>
+      <button type="button" class="btn" id="waTest">Send test</button></div>
+    <div id="sends"></div>
   </details>
   <p class="err" id="setErr" role="alert"></p>
 </div><div class="foot"><button type="button" class="btn" data-close>Close</button><button class="btn main">Save</button></div></form></dialog>
