@@ -64,6 +64,13 @@ function cell(p, item, cls) {
     : s.due ? `<button class="btn sm${s.kind === "late" ? " red" : ""}" data-a="sent" data-i="${item}">Mark sent</button>` : "";
   return `<div class="sbm ${cls} ${s.kind}"><span class="lab">${l}</span>${s.due ? `<b>${short(s.due)}</b>` : ""}<em>${s.text}</em>${b}</div>`;
 }
+// tells the user when a remark will be repeated in the daily WhatsApp
+function nudge(p) {
+  if (p.nudge === "daily") return "In the daily reminder";
+  if (p.nudge !== "event") return "";
+  const d = new Date(utc(p.event_date) - 3 * 864e5).toISOString().slice(0, 10);
+  return d <= S.today ? "In the daily reminder" : "In the reminder from " + short(d);
+}
 function row(p) {
   const c = p.contact, over = !p.removed_at && p.event_date < S.today && (p.status === "pitch" || p.status === "execution");
   return `<article class="proj" data-id="${p.id}">
@@ -72,7 +79,7 @@ function row(p) {
   ${cell(p, "design", "d")}${cell(p, "cost", "c")}
   ${p.removed_at ? `<div class="st"><button class="btn sm" data-restore>Restore project</button></div><div class="rm"><span class="lab">Remarks</span>${esc(p.remarks)}</div>` : `
   <div class="st"><label class="lab" for="s${p.id}">Status</label><select id="s${p.id}">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${k === p.status ? " selected" : ""}>${v}</option>`).join("")}</select>${over ? `<span class="tip">Event date is over. Please update.</span>` : ""}</div>
-  <div class="rm"><label class="lab" for="r${p.id}">Remarks</label><textarea id="r${p.id}" maxlength="4000" placeholder="Add a remark">${esc(p.remarks)}</textarea><span class="saved" role="status"></span></div>
+  <div class="rm"><label class="lab" for="r${p.id}">Remarks</label><textarea id="r${p.id}" maxlength="4000" placeholder="Add a remark">${esc(p.remarks)}</textarea><span class="saved nudge" role="status">${nudge(p)}</span></div>
   <div class="more"><button aria-label="More options for ${esc(p.name)}" aria-expanded="false">⋮</button><div class="menu" hidden><button data-edit>Edit project</button><button class="del" data-remove>Remove, cancelled</button></div></div>`}
   </article>`;
 }
@@ -99,8 +106,8 @@ $("#list").addEventListener("change", async e => {
   const p = byId(e.target);
   if (e.target.matches("select")) act("status", { id: p.id, status: e.target.value }, `${p.name}: ${STATUS[e.target.value]}`);
   if (e.target.matches("textarea")) {
-    const note = e.target.nextElementSibling, remarks = e.target.value.trim(); note.textContent = "Saving";
-    try { S = await api(KEY, "remarks", { id: p.id, remarks }); note.textContent = "Saved"; setTimeout(() => note.textContent = "", 2500); }
+    const note = e.target.nextElementSibling, remarks = e.target.value.trim(); note.className = "saved"; note.textContent = "Saving";
+    try { S = await api(KEY, "remarks", { id: p.id, remarks }); note.textContent = "Saved"; setTimeout(() => { note.className = "saved nudge"; note.textContent = nudge(S.projects.find(x => x.id === p.id)); }, 2500); }
     catch (x) { note.textContent = ""; toast(say(x)); }   // the text stays in the box
   }
 });

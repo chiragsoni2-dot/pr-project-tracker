@@ -79,6 +79,7 @@ select{appearance:none;padding-right:30px;background:#fff url("data:image/svg+xm
 textarea{resize:vertical;min-height:66px;max-height:260px;field-sizing:content;display:block}
 input:hover,select:hover,textarea:hover{border-color:#a39b8c}
 .saved{font-size:13px;color:var(--green);height:18px;display:block}
+.saved.nudge{color:var(--ink2)}
 .more{position:relative}
 .more>button{width:34px;height:42px;border:0;background:none;border-radius:8px;font-size:20px;line-height:1}
 .more>button:hover{background:var(--soft)}

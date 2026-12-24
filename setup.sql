@@ -83,6 +83,27 @@ create or replace view app.open_items as
   where p.removed_at is null and p.status in ('pitch','execution')
     and i.due is not null and i.sent is null;
 
+-- What the remarks ask for. 'daily' = follow-ups and anything pending, every day until the remark changes, the project
+-- closes or, for a PO, the status moves past it. 'event' = jobs "to be" done, from 3 days before the event.
+create or replace view app.remark_items as
+  select p.id, p.name, p.event_date, 'daily' as kind, l.n,
+    left(case when l.said ~* '\m(the |our )?client\M(?! (servicing|meeting|brief))'
+                then regexp_replace(l.said, '\m(the |our )?client\M(?! (servicing|meeting|brief))', replace(c.full_name, '\', ''), 'i')
+              when position(lower(split_part(c.full_name, ' ', 1)) in lower(l.said)) > 0 then l.said
+              else l.said || ' (client: ' || c.full_name || ')' end, 160) as todo,
+    l.said ~* '\m(p\.?o\.?|purchase order)\M' as about_po
+  from app.projects p join app.contacts c on c.id = p.contact_id
+  cross join lateral (select n, rtrim(trim(regexp_replace(x, '\s+', ' ', 'g')), '.;, ') as said
+    from regexp_split_to_table(p.remarks, '\n+|;\s+|(?<=[.!?])\s+(?=[[:upper:][:digit:]])') with ordinality q(x, n)) l
+  where p.removed_at is null and p.status <> 'closed'
+    and l.said ~* '\m(follow(ing)?[ -]?ups?|chase|remind(er)?|needs? to|pending|awaiting|awaited|waiting (for|on)|(check|confirm|speak|coordinate) with|(call|ask) (the )?client)\M'
+    and l.said !~* '\m(no need|not (needed|required|pending)|no longer|(nothing|no|none) (is )?(pending|follow)|(do not|don.?t) (follow|chase|remind))|\m(done|completed)\W*$'
+    and not (l.said ~* '\m(p\.?o\.?|purchase order)\M' and p.status in ('invoice_due','invoice_raised'))
+  union all
+  select p.id, p.name, p.event_date, 'event', 1, left(rtrim(trim(regexp_replace(p.remarks, '\s+', ' ', 'g')), '. '), 160), false
+  from app.projects p
+  where p.removed_at is null and p.status in ('pitch','execution') and p.event_date >= app.today() and p.remarks ~* '\mto be \w+';
+
 -- The daily reminder. sep = line break for a chat message, ' | ' for a WhatsApp template.
 create or replace function app.reminder_body(flat boolean) returns text
 language plpgsql stable set search_path = '' as $$
@@ -103,22 +124,34 @@ begin
   select string_agg(dot || name || ': ' || item, sep order by name, item desc) into s from app.open_items where due = t;
   if s is not null then parts := parts || (b || 'Due today' || b || case when flat then ': ' else sep end || s); end if;
 
+  select string_agg(dot || name || ': ' || todo, sep order by event_date, name, n) into s from app.remark_items where kind = 'daily';
+  if s is not null then parts := parts || (b || 'Follow up today' || b || case when flat then ': ' else sep end || s); end if;
+
   select string_agg(dot || name || ': ' || item || ' on ' || to_char(due, 'Dy, FMDD Mon'), sep order by due, name)
     into s from app.open_items where due > t and due <= t + 3;
   if s is not null then parts := parts || (b || 'Coming up in 3 days' || b || case when flat then ': ' else sep end || s); end if;
+
+  select string_agg(dot || name || ' (' || to_char(event_date, 'FMDD Mon') || '): ' || todo, sep order by event_date, name)
+    into s from (select distinct name, event_date, todo from app.remark_items r where kind = 'event' and event_date <= t + 3
+      and not exists (select 1 from app.remark_items d where d.id = r.id and d.kind = 'daily')) e;
+  if s is not null then parts := parts || (b || 'To do for events in 3 days' || b || case when flat then ': ' else sep end || s); end if;
 
   select string_agg(dot || name || ' (event was ' || to_char(event_date, 'FMDD Mon') || ')', sep order by event_date, name)
     into s from app.projects where removed_at is null and status in ('pitch','execution') and event_date < t;
   if s is not null then parts := parts || (b || 'Event date over, please change the status' || b || case when flat then ': ' else sep end || s); end if;
 
-  select string_agg(dot || name || case status when 'po_awaited' then ': PO awaited' else ': invoice to be raised' end, sep order by event_date, name)
-    into s from app.projects where removed_at is null and status in ('po_awaited','invoice_due');
+  select string_agg(dot || p.name || case p.status when 'po_awaited' then ': follow up with ' || c.full_name || ' for the PO' else ': invoice to be raised' end, sep order by p.event_date, p.name)
+    into s from app.projects p join app.contacts c on c.id = p.contact_id where p.removed_at is null and (p.status = 'invoice_due'
+      or p.status = 'po_awaited' and not exists (select 1 from app.remark_items r where r.id = p.id and r.about_po));
   if s is not null then parts := parts || (b || 'PO and invoice follow-up' || b || case when flat then ': ' else sep end || s); end if;
 
   if cardinality(parts) = 0 then return 'No deadlines in the next 3 days and nothing pending.'; end if;
   s := array_to_string(parts, gap);
   -- WhatsApp templates refuse line breaks and long text in a field
-  if flat then s := left(regexp_replace(s, '\s+', ' ', 'g'), 700); end if;
+  if flat then
+    s := regexp_replace(s, '\s+', ' ', 'g');
+    if length(s) > 700 then s := regexp_replace(left(s, 670), '\s+\S*$', '') || ' ... and more in the tracker'; end if;
+  end if;
   return s;
 end $$;
 
@@ -206,7 +239,7 @@ language sql stable set search_path = '' as $$
   select jsonb_build_object(
     'role', role, 'client', s.client, 'today', app.today(), 'view_key', s.view_key,
     'projects', coalesce((select jsonb_agg(to_jsonb(p) - 'contact_id'
-        || jsonb_build_object('contact', to_jsonb(c) - 'last_used_at') order by p.event_date, p.created_at)
+        || jsonb_build_object('nudge', (select min(r.kind) from app.remark_items r where r.id = p.id), 'contact', to_jsonb(c) - 'last_used_at') order by p.event_date, p.created_at)
         from app.projects p join app.contacts c on c.id = p.contact_id), '[]'::jsonb),
     'contacts', case when role = 'edit' then coalesce((select jsonb_agg(to_jsonb(c) order by c.last_used_at desc) from app.contacts c), '[]'::jsonb) end,
     'settings', case when role = 'edit' then jsonb_build_object('owner_name', s.owner_name, 'owner_mobile', s.owner_mobile,
